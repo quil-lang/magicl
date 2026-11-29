@@ -106,6 +106,7 @@
            #:rand
            #:eye
            #:arange
+           #:linspace
            #:from-array
            #:from-list
            #:from-diag

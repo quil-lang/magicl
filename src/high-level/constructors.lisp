@@ -107,6 +107,24 @@ The tensor is specialized on TYPE with shape (floor(RANGE))."
                (coerce index type))))
       (into! f tensor))))
 
+(defun linspace (start stop num &key (type *default-tensor-type*) (endpoint t))
+  "Create a 1-dimensional tensor of NUM elements evenly spaced between START and STOP.
+
+If ENDPOINT is true (the default), STOP is the last element and the spacing is
+(STOP - START) / (NUM - 1); otherwise the NUM elements evenly cover the
+half-open interval [START, STOP), i.e. STOP is excluded, and the spacing is
+(STOP - START) / NUM.
+If TYPE is not specified then *DEFAULT-TENSOR-TYPE* is used.
+The tensor is specialized on TYPE with shape (NUM)."
+  (let* ((step (if (<= num 1)
+                    0
+                    (/ (- stop start) (if endpoint (1- num) num))))
+         (tensor-class (infer-tensor-type type (list num) nil))
+         (tensor (make-tensor tensor-class (list num)))
+         (f (lambda (index)
+              (coerce (+ start (* index step)) type))))
+    (into! f tensor)))
+
 ;; NOTE: This does not accout for changing array layout. If the input
 ;;       is in row-major but the constructor specifies column-major
 ;;       then the tensor will not return the correct values. Not a

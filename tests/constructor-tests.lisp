@@ -40,6 +40,23 @@
                (is (equal x (magicl:element-type (magicl:from-list (list val val val val) '(2 2) :type x))))
                (is (equal x (magicl:element-type (magicl:from-diag (list val val) :type x))))
                (unless (subtypep x 'complex)
-                 (is (equal x (magicl:element-type (magicl:arange val :type x)))))))
+                 (is (equal x (magicl:element-type (magicl:arange val :type x)))))
+               (is (equal x (magicl:element-type (magicl:linspace val val 2 :type x))))))
        +magicl-types+)
   t)
+
+(deftest test-linspace ()
+  "magicl#172: LINSPACE creates NUM evenly spaced elements between START and
+STOP, inclusive of STOP by default (ENDPOINT T), matching numpy.linspace."
+  (let ((tensor (magicl:linspace 0d0 10d0 5)))
+    (is (equal '(0.0d0 2.5d0 5.0d0 7.5d0 10.0d0)
+               (loop :for i :below 5 :collect (magicl:tref tensor i)))))
+  ;; ENDPOINT NIL excludes STOP: NUM elements evenly cover [START, STOP).
+  (let ((tensor (magicl:linspace 0d0 10d0 5 :endpoint nil)))
+    (is (equal '(0.0d0 2.0d0 4.0d0 6.0d0 8.0d0)
+               (loop :for i :below 5 :collect (magicl:tref tensor i)))))
+  ;; NUM 1 returns just START, regardless of ENDPOINT.
+  (is (= 5d0 (magicl:tref (magicl:linspace 5d0 99d0 1) 0)))
+  ;; TYPE defaults to *DEFAULT-TENSOR-TYPE*, and can be overridden.
+  (is (eq 'double-float (magicl:element-type (magicl:linspace 0d0 1d0 3))))
+  (is (eq 'single-float (magicl:element-type (magicl:linspace 0.0 1.0 3 :type 'single-float)))))
