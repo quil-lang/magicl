@@ -55,7 +55,11 @@ CONST argument."
   (let ((tensor (magicl:from-array (make-array '(2) :initial-contents '(1.0 2.0)) '(2))))
     (is (eq 'single-float (magicl:element-type tensor))))
   (let ((tensor (magicl:from-array (make-array '(2) :initial-contents (list #C(1d0 2d0) #C(3d0 4d0))) '(2))))
-    (is (equal '(complex double-float) (magicl:element-type tensor)))))
+    (is (equal '(complex double-float) (magicl:element-type tensor))))
+  ;; An EMPTY array with no :ELEMENT-TYPE has no element to infer a type
+  ;; from -- confirm this raises a clear error instead of reading out of
+  ;; bounds via ROW-MAJOR-AREF at index 0 (flagged in review of PR #227).
+  (signals error (magicl:from-array (make-array '(0)) '(0))))
 
 (deftest test-constructor-with-value-types ()
   "Test that when a constructor accepts a TYPE and a VALUE, TYPE is preferred."

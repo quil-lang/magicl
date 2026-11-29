@@ -118,14 +118,18 @@ The tensor is specialized on TYPE with shape (floor(RANGE))."
 If TYPE is not specified then it is inferred from the element type of ARRAY. If
 ARRAY's element type is T (e.g. it was made with MAKE-ARRAY and no
 :ELEMENT-TYPE), the type is instead inferred from ARRAY's first element,
-the same way CONST infers a type from its CONST argument.
+the same way CONST infers a type from its CONST argument -- ARRAY must
+then have at least one element, since there is nothing to infer a type
+from otherwise.
 LAYOUT specifies the internal storage representation ordering of the returned tensor.
 INPUT-LAYOUT specifies the layout of ARRAY.
 The tensor is specialized on SHAPE and TYPE."
   (policy-cond:with-expectations (> speed safety)
       ((type shape shape))
     (let* ((type (if (eq type 't)
-                      (type-of (row-major-aref array 0))
+                      (if (zerop (array-total-size array))
+                          (error "Cannot infer FROM-ARRAY's element type from an empty ARRAY with no :TYPE specified.")
+                          (type-of (row-major-aref array 0)))
                       type))
            (tensor-class (infer-tensor-type type shape nil))
            (storage-size (reduce #'* shape))
