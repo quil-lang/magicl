@@ -112,19 +112,22 @@ The tensor is specialized on TYPE with shape (floor(RANGE))."
 ;;       then the tensor will not return the correct values. Not a
 ;;       huge deal but something that be improved (similarly to how
 ;;       FROM-LIST does it.)
-;; XXX: This gets the type of an array from the array, not
-;;       by inspecting the elements. This can cause issues when
-;;       the type of the array is T
 (defun from-array (array shape &key (type (array-element-type array)) (layout :row-major) (input-layout :row-major))
   "Create a tensor from ARRAY, calling ADJUST-ARRAY on ARRAY to flatten to a 1-dimensional array of length equal to the product of the elements in SHAPE
 
-If TYPE is not specified then it is inferred from the element type of ARRAY.
+If TYPE is not specified then it is inferred from the element type of ARRAY. If
+ARRAY's element type is T (e.g. it was made with MAKE-ARRAY and no
+:ELEMENT-TYPE), the type is instead inferred from ARRAY's first element,
+the same way CONST infers a type from its CONST argument.
 LAYOUT specifies the internal storage representation ordering of the returned tensor.
 INPUT-LAYOUT specifies the layout of ARRAY.
 The tensor is specialized on SHAPE and TYPE."
   (policy-cond:with-expectations (> speed safety)
       ((type shape shape))
-    (let* ((tensor-class (infer-tensor-type type shape nil))
+    (let* ((type (if (eq type 't)
+                      (type-of (row-major-aref array 0))
+                      type))
+           (tensor-class (infer-tensor-type type shape nil))
            (storage-size (reduce #'* shape))
            (array-dims (array-dimensions array)))
       (multiple-value-bind (storage finalizer)

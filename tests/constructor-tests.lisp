@@ -31,6 +31,32 @@
               (loop :for i :below length :do
                 (is (= i (apply #'magicl:tref tensor (funcall index-function i dimensions))))))))))))
 
+(deftest test-from-array-untyped-element-type ()
+  "magicl#108: FROM-ARRAY used to blow up with \"no compatible tensor
+constructor for type T\" whenever ARRAY had no :ELEMENT-TYPE (so
+ARRAY-ELEMENT-TYPE is T), even though every element was a concrete
+numeric type. FROM-ARRAY must fall back to inferring the type from
+ARRAY's first element in that case, the same way CONST infers from its
+CONST argument."
+  ;; The exact repro from the issue: a 1-D array built with no :ELEMENT-TYPE.
+  (let ((tensor (magicl:from-array (make-array '(3) :initial-contents '(3d0 3d0 3d0)) '(3))))
+    (is (eq 'double-float (magicl:element-type tensor)))
+    (is (= 3d0 (magicl:tref tensor 0))))
+  ;; A plain simple-vector, and a multi-dimensional array -- the reporter's
+  ;; follow-up comment said the bug hit "regardless of the dimensions".
+  (let ((tensor (magicl:from-array (make-array 3 :initial-contents '(1d0 2d0 3d0)) '(3))))
+    (is (eq 'double-float (magicl:element-type tensor)))
+    (is (= 2d0 (magicl:tref tensor 1))))
+  (let ((tensor (magicl:from-array (make-array '(2 2) :initial-contents '((1d0 2d0) (3d0 4d0))) '(2 2))))
+    (is (eq 'double-float (magicl:element-type tensor)))
+    (is (= 4d0 (magicl:tref tensor 1 1))))
+  ;; single-float and complex double-float, to confirm the inference isn't
+  ;; hardcoded to double-float.
+  (let ((tensor (magicl:from-array (make-array '(2) :initial-contents '(1.0 2.0)) '(2))))
+    (is (eq 'single-float (magicl:element-type tensor))))
+  (let ((tensor (magicl:from-array (make-array '(2) :initial-contents (list #C(1d0 2d0) #C(3d0 4d0))) '(2))))
+    (is (equal '(complex double-float) (magicl:element-type tensor)))))
+
 (deftest test-constructor-with-value-types ()
   "Test that when a constructor accepts a TYPE and a VALUE, TYPE is preferred."
   (map nil (lambda (x)
