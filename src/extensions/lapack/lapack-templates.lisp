@@ -39,26 +39,27 @@
                                (empty
                                 (list m n)
                                 :type ',type))))
-               (,matrix-matrix-function
-                (ecase ta
-                  (:t "T")
-                  (:c "C")
-                  (:n "N"))
-                (ecase tb
-                  (:t "T")
-                  (:c "C")
-                  (:n "N"))
-                m
-                n
-                k
-                alpha
-                (magicl::storage a)
-                (if (eq ':n ta) m k)
-                (magicl::storage b)
-                (if (eq ':n tb) k n)
-                beta
-                (magicl::storage target)
-                m)
+               (with-blapack
+                 (,matrix-matrix-function
+                  (ecase ta
+                    (:t "T")
+                    (:c "C")
+                    (:n "N"))
+                  (ecase tb
+                    (:t "T")
+                    (:c "C")
+                    (:n "N"))
+                  m
+                  n
+                  k
+                  alpha
+                  (magicl::storage a)
+                  (if (eq ':n ta) m k)
+                  (magicl::storage b)
+                  (if (eq ':n tb) k n)
+                  beta
+                  (magicl::storage target)
+                  m))
                target)))))
      (defmethod mult-extension ((a ,matrix-class) (x ,vector-class) &key target (alpha ,(coerce 1 type)) (beta ,(coerce 0 type)) (transa :n) transb)
        (policy-cond:with-expectations (> speed safety)
@@ -80,22 +81,23 @@
                                (empty
                                 (list m-op)
                                 :type ',type))))
-               (,matrix-vector-function
-                (ecase ta
-                  (:t "T")
-                  (:c "C")
-                  (:n "N"))
-                (if (eq ':column-major (layout a)) (nrows a) (ncols a))
-                (if (eq ':column-major (layout a)) (ncols a) (nrows a))
-                alpha
-                (magicl::storage a)
-                (if (eql :column-major (layout a)) (nrows a) (ncols a))
-                (magicl::storage x)
-                1 ;; NOTE: This corresponds to the stride of X
-                beta
-                (magicl::storage target)
-                1 ;; NOTE: THis corresponds to the stride of TARGET
-                )
+               (with-blapack
+                 (,matrix-vector-function
+                  (ecase ta
+                    (:t "T")
+                    (:c "C")
+                    (:n "N"))
+                  (if (eq ':column-major (layout a)) (nrows a) (ncols a))
+                  (if (eq ':column-major (layout a)) (ncols a) (nrows a))
+                  alpha
+                  (magicl::storage a)
+                  (if (eql :column-major (layout a)) (nrows a) (ncols a))
+                  (magicl::storage x)
+                  1 ;; NOTE: This corresponds to the stride of X
+                  beta
+                  (magicl::storage target)
+                  1 ;; NOTE: THis corresponds to the stride of TARGET
+                  ))
                target)))))))
 
 (defun generate-lapack-lu-for-type (class type lu-function)
@@ -109,14 +111,15 @@
             (ipiv-tensor (empty (list (max m n)) :type '(signed-byte 32)))
             (ipiv (magicl::storage ipiv-tensor))
             (info 0))
-       (when (eql :row-major (layout a-tensor)) (transpose! a-tensor))
-       (,lu-function
-        m
-        n
-        a
-        lda
-        ipiv
-        info)
+       (with-blapack
+         (when (eql :row-major (layout a-tensor)) (transpose! a-tensor))
+         (,lu-function
+          m
+          n
+          a
+          lda
+          ipiv
+          info))
        (values (magicl::from-storage a (list m n) :layout :column-major) ipiv-tensor))))
 
 (defun generate-lapack-lu-solve-for-type (class type lu-solve-function)
@@ -134,17 +137,18 @@
             (nrhs (ncols b-tensor))
             (ipiv (magicl::storage ipiv))
             (info 0))
-       (when (eql :row-major (layout b-tensor)) (transpose! b-tensor))
-       (,lu-solve-function
-        trans
-        n
-        nrhs
-        a        
-        lda
-        ipiv
-        b
-        ldb
-        info)
+       (with-blapack
+         (when (eql :row-major (layout b-tensor)) (transpose! b-tensor))
+         (,lu-solve-function
+          trans
+          n
+          nrhs
+          a
+          lda
+          ipiv
+          b
+          ldb
+          info))
        (magicl::from-storage b (list ldb nrhs) :layout :column-major))))
 
 (defun generate-lapack-svdls-for-type (class type lstsq-function)
@@ -178,41 +182,42 @@
            (setf (subseq b 0)
                  (magicl::storage
                   (if (eql :row-major (layout b-tensor)) (transpose b-tensor) b-tensor)))
-           ;; Perform work size query with work of length 1
-           (,lstsq-function
-            m
-            n
-            nrhs
-            a
-            lda
-            b
-            ldb
-            s
-            rcond
-            rank
-            work1
-            lwork
-            iwork1
-            info)
-           (setf lwork (round (realpart (aref work1 0))))
-           (setf work (make-array (max 1 lwork) :element-type ',type))
-           (setf iwork (make-array (max 1 (aref iwork1 0)) :element-type '(signed-byte 32)))
-           ;; Perform actual operation with correct work size
-           (,lstsq-function
-            m
-            n
-            nrhs
-            a
-            lda
-            b
-            ldb
-            s
-            rcond
-            rank
-            work
-            lwork
-            iwork
-            info)
+           (with-blapack
+             ;; Perform work size query with work of length 1
+             (,lstsq-function
+              m
+              n
+              nrhs
+              a
+              lda
+              b
+              ldb
+              s
+              rcond
+              rank
+              work1
+              lwork
+              iwork1
+              info)
+             (setf lwork (round (realpart (aref work1 0))))
+             (setf work (make-array (max 1 lwork) :element-type ',type))
+             (setf iwork (make-array (max 1 (aref iwork1 0)) :element-type '(signed-byte 32)))
+             ;; Perform actual operation with correct work size
+             (,lstsq-function
+              m
+              n
+              nrhs
+              a
+              lda
+              b
+              ldb
+              s
+              rcond
+              rank
+              work
+              lwork
+              iwork
+              info))
            (let ((sol (magicl::from-storage b (list ldb nrhs) :layout :column-major)))
              (slice sol (list 0 0) (list n nrhs))))))))
 
@@ -226,47 +231,58 @@
             (ipiv-tensor (empty (list (max m n)) :type '(signed-byte 32)))
             (ipiv (magicl::storage ipiv-tensor))
             (info 0))
-       (when (eql :row-major (layout a-tensor)) (transpose! a-tensor))
-       (,lu-function
-        m
-        n
-        a
-        lda
-        ipiv
-        info)
-       ;; TODO: This check is already performed by the LU
-       ;;       function, however INFO is not being returned
-       ;;       correctly. When the bindings are fixed this should
-       ;;       just check if INFO is non-zero
-       (assert (cl:notany
-                (lambda (x)
-                  (cl:= x 0))
-                (diag a-tensor))
-               () "The provided matrix is singular and cannot be inverted.")
-       (let* ((lwork -1)
-              (work1 (make-array (max 1 lwork) :element-type ',type))
-              (work nil)
-              (info 0))
-         ;; Perform work size query with work of length 1
-         (,inv-function
+       ;; WITH-BLAPACK: some BLAS/LAPACK builds' complex-arithmetic
+       ;; kernels rely on non-trapping IEEE semantics for benign
+       ;; transient zero-divisions/NaNs in intermediate steps (seen on
+       ;; this OpenBLAS build: inverting even a trivial complex
+       ;; identity matrix signals DIVISION-BY-ZERO on SBCL's default,
+       ;; stricter FP trap mask). Without this, COMPLEX-SINGLE-FLOAT
+       ;; and COMPLEX-DOUBLE-FLOAT matrices can never be inverted
+       ;; (magicl#135's EXPM/LOGM :LISP fallback goes through here via
+       ;; EIG's generally-complex eigenvectors, even for a real input
+       ;; matrix with real eigenvalues).
+       (with-blapack
+         (when (eql :row-major (layout a-tensor)) (transpose! a-tensor))
+         (,lu-function
+          m
           n
           a
-          m
+          lda
           ipiv
-          work1
-          lwork
           info)
-         (setf lwork (round (realpart (aref work1 0))))
-         (setf work (make-array (max 1 lwork) :element-type ',type))
-         ;; Perform actual operation with correct work size
-         (,inv-function
-          n
-          a
-          m
-          ipiv
-          work
-          lwork
-          info))
+         ;; TODO: This check is already performed by the LU
+         ;;       function, however INFO is not being returned
+         ;;       correctly. When the bindings are fixed this should
+         ;;       just check if INFO is non-zero
+         (assert (cl:notany
+                  (lambda (x)
+                    (cl:= x 0))
+                  (diag a-tensor))
+                 () "The provided matrix is singular and cannot be inverted.")
+         (let* ((lwork -1)
+                (work1 (make-array (max 1 lwork) :element-type ',type))
+                (work nil)
+                (info 0))
+           ;; Perform work size query with work of length 1
+           (,inv-function
+            n
+            a
+            m
+            ipiv
+            work1
+            lwork
+            info)
+           (setf lwork (round (realpart (aref work1 0))))
+           (setf work (make-array (max 1 lwork) :element-type ',type))
+           ;; Perform actual operation with correct work size
+           (,inv-function
+            n
+            a
+            m
+            ipiv
+            work
+            lwork
+            info)))
        (values (from-array a (list m n) :input-layout :column-major)))))
 
 (defun generate-lapack-svd-for-type (class type svd-function &optional real-type)
@@ -292,14 +308,15 @@
                 `((rwork (make-array (* 5 (min rows cols)) :element-type ',real-type)))))
        (let ((u (make-array (* ldu u-cols) :element-type ',type))
              (vt (make-array (* ldvt cols) :element-type ',type)))
-         ;; run it once as a workspace query
-         (,svd-function jobu jobvt rows cols a lda s u ldu vt ldvt
-                        work1 lwork ,@(when real-type `(rwork)) info)
-         (setf lwork (round (realpart (aref work1 0))))
-         (setf work (make-array (max 1 lwork) :element-type ',type))
-         ;; run it again with optimal workspace size
-         (,svd-function jobu jobvt rows cols a lda s u ldu vt ldvt
-                        work lwork ,@(when real-type `(rwork)) info)
+         (with-blapack
+           ;; run it once as a workspace query
+           (,svd-function jobu jobvt rows cols a lda s u ldu vt ldvt
+                          work1 lwork ,@(when real-type `(rwork)) info)
+           (setf lwork (round (realpart (aref work1 0))))
+           (setf work (make-array (max 1 lwork) :element-type ',type))
+           ;; run it again with optimal workspace size
+           (,svd-function jobu jobvt rows cols a lda s u ldu vt ldvt
+                          work lwork ,@(when real-type `(rwork)) info))
          (let ((smat (make-array (* u-cols vt-rows) :element-type ',(or real-type type))))
            (dotimes (i k)
              (setf (aref smat (magicl::matrix-column-major-index i i u-cols vt-rows))
@@ -330,14 +347,15 @@
                 ,@(when real-type
                     `((rwork (make-array (* 2 rows) :element-type ',real-type)))))
             (let ((work (make-array (max 1 lwork) :element-type ',type)))
-              ;; run it once as a workspace query
-              (,eig-function jobvl jobvr rows a rows ,@(if real-type `(w) `(wr wi))
-                             vl 1 vr rows work lwork ,@(when real-type `(rwork)) info)
-              (setf lwork (truncate (realpart (row-major-aref work 0))))
-              (setf work (make-array (max 1 lwork) :element-type ',type))
-              ;; run it again with optimal workspace size
-              (,eig-function jobvl jobvr rows a rows ,@(if real-type `(w) `(wr wi))
-                             vl 1 vr rows work lwork ,@(when real-type `(rwork)) info)
+              (with-blapack
+                ;; run it once as a workspace query
+                (,eig-function jobvl jobvr rows a rows ,@(if real-type `(w) `(wr wi))
+                               vl 1 vr rows work lwork ,@(when real-type `(rwork)) info)
+                (setf lwork (truncate (realpart (row-major-aref work 0))))
+                (setf work (make-array (max 1 lwork) :element-type ',type))
+                ;; run it again with optimal workspace size
+                (,eig-function jobvl jobvr rows a rows ,@(if real-type `(w) `(wr wi))
+                               vl 1 vr rows work lwork ,@(when real-type `(rwork)) info))
               ,(if real-type
                    `(values (coerce w 'list)
                             (from-array vr (list rows cols) :input-layout :column-major))
@@ -406,12 +424,13 @@
                (lwork -1)
                (rwork (make-array (- (* 3 rows) 2) :element-type ',real-type))
                (info 0))
-           ;; run it once as a workspace query
-           (,eig-function jobz uplo n a lda w work lwork rwork info)
-           (setf lwork (truncate (realpart (row-major-aref work 0))))
-           (setf work (make-array (max 1 lwork) :element-type ',type))
-           ;; run it again with optimal workspace size
-           (,eig-function jobz uplo n a lda w work lwork rwork info)
+           (with-blapack
+             ;; run it once as a workspace query
+             (,eig-function jobz uplo n a lda w work lwork rwork info)
+             (setf lwork (truncate (realpart (row-major-aref work 0))))
+             (setf work (make-array (max 1 lwork) :element-type ',type))
+             ;; run it again with optimal workspace size
+             (,eig-function jobz uplo n a lda w work lwork rwork info))
            (values (coerce w 'list)
                    (magicl::from-storage a (list rows rows) :layout :column-major)))))))
 
@@ -523,12 +542,13 @@
          (let ((lda rows)
                (tau (make-array (min rows cols) :element-type ',type))
                (work (make-array (max 1 lwork) :element-type ',type)))
-           ;; run it once as a workspace query
-           (,qr-function rows cols a lda tau work lwork info)
-           (setf lwork (round (realpart (aref work 0))))
-           (setf work (make-array (max 1 lwork) :element-type ',type))
-           ;; run it again with optimal workspace size
-           (,qr-function rows cols a lda tau work lwork info)
+           (with-blapack
+             ;; run it once as a workspace query
+             (,qr-function rows cols a lda tau work lwork info)
+             (setf lwork (round (realpart (aref work 0))))
+             (setf work (make-array (max 1 lwork) :element-type ',type))
+             ;; run it again with optimal workspace size
+             (,qr-function rows cols a lda tau work lwork info))
            (values (magicl::from-storage a (list rows cols)
                                          :layout :column-major)
                    (magicl::from-storage tau (list (min rows cols))
@@ -546,12 +566,13 @@
          (let ((lda rows)
                (tau (make-array (min rows cols) :element-type ',type))
                (work (make-array (max 1 lwork) :element-type ',type)))
-           ;; run it once as a workspace query
-           (,ql-function rows cols a lda tau work lwork info)
-           (setf lwork (round (realpart (aref work 0))))
-           (setf work (make-array (max 1 lwork) :element-type ',type))
-           ;; run it again with optimal workspace size
-           (,ql-function rows cols a lda tau work lwork info)
+           (with-blapack
+             ;; run it once as a workspace query
+             (,ql-function rows cols a lda tau work lwork info)
+             (setf lwork (round (realpart (aref work 0))))
+             (setf work (make-array (max 1 lwork) :element-type ',type))
+             ;; run it again with optimal workspace size
+             (,ql-function rows cols a lda tau work lwork info))
            (values (magicl::from-storage a (list rows cols)
                                          :layout :column-major)
                    (magicl::from-storage tau (list (min rows cols))
@@ -569,12 +590,13 @@
          (let ((lda rows)
                (tau (make-array (min rows cols) :element-type ',type))
                (work (make-array (max 1 lwork) :element-type ',type)))
-           ;; run it once as a workspace query
-           (,rq-function rows cols a lda tau work lwork info)
-           (setf lwork (round (realpart (aref work 0))))
-           (setf work (make-array (max 1 lwork) :element-type ',type))
-           ;; run it again with optimal workspace size
-           (,rq-function rows cols a lda tau work lwork info)
+           (with-blapack
+             ;; run it once as a workspace query
+             (,rq-function rows cols a lda tau work lwork info)
+             (setf lwork (round (realpart (aref work 0))))
+             (setf work (make-array (max 1 lwork) :element-type ',type))
+             ;; run it again with optimal workspace size
+             (,rq-function rows cols a lda tau work lwork info))
            (values (magicl::from-storage a (list rows cols)
                                          :layout :column-major)
                    (magicl::from-storage tau (list (min rows cols))
@@ -592,12 +614,13 @@
          (let ((lda rows)
                (tau (make-array (min rows cols) :element-type ',type))
                (work (make-array (max 1 lwork) :element-type ',type)))
-           ;; run it once as a workspace query
-           (,lq-function rows cols a lda tau work lwork info)
-           (setf lwork (round (realpart (aref work 0))))
-           (setf work (make-array (max 1 lwork) :element-type ',type))
-           ;; run it again with optimal workspace size
-           (,lq-function rows cols a lda tau work lwork info)
+           (with-blapack
+             ;; run it once as a workspace query
+             (,lq-function rows cols a lda tau work lwork info)
+             (setf lwork (round (realpart (aref work 0))))
+             (setf work (make-array (max 1 lwork) :element-type ',type))
+             ;; run it again with optimal workspace size
+             (,lq-function rows cols a lda tau work lwork info))
            (values (magicl::from-storage a (list rows cols)
                                          :layout :column-major)
                    (magicl::from-storage tau (list (min rows cols))
@@ -614,12 +637,13 @@
          ;; n replaced with rank (k) to fulfil req (m >= n > 0)
          (let ((lda m)
                (work (make-array (max 1 lwork) :element-type ',type)))
-           ;; run it once as a workspace query
-           (,qr-q-function m n k a lda atau work lwork info)
-           (setf lwork (round (realpart (aref work 0))))
-           (setf work (make-array (max 1 lwork) :element-type ',type))
-           ;; run it again with optimal workspace size
-           (,qr-q-function m n k a lda atau work lwork info)
+           (with-blapack
+             ;; run it once as a workspace query
+             (,qr-q-function m n k a lda atau work lwork info)
+             (setf lwork (round (realpart (aref work 0))))
+             (setf work (make-array (max 1 lwork) :element-type ',type))
+             ;; run it again with optimal workspace size
+             (,qr-q-function m n k a lda atau work lwork info))
            (from-array a (list m k) :input-layout :column-major))))
 
      (defmethod lapack-ql-q ((m ,class) tau)
@@ -632,12 +656,13 @@
              (info 0))
          (let ((lda m)
                (work (make-array (max 1 lwork) :element-type ',type)))
-           ;; run it once as a workspace query
-           (,ql-q-function m n k a lda atau work lwork info)
-           (setf lwork (round (realpart (aref work 0))))
-           (setf work (make-array (max 1 lwork) :element-type ',type))
-           ;; run it again with optimal workspace size
-           (,ql-q-function m n k a lda atau work lwork info)
+           (with-blapack
+             ;; run it once as a workspace query
+             (,ql-q-function m n k a lda atau work lwork info)
+             (setf lwork (round (realpart (aref work 0))))
+             (setf work (make-array (max 1 lwork) :element-type ',type))
+             ;; run it again with optimal workspace size
+             (,ql-q-function m n k a lda atau work lwork info))
            (from-array a (list m n) :input-layout :column-major))))
 
      (defmethod lapack-rq-q ((m ,class) tau)
@@ -650,12 +675,13 @@
              (info 0))
          (let ((lda m)
                (work (make-array (max 1 lwork) :element-type ',type)))
-           ;; run it once as a workspace query
-           (,rq-q-function m n k a lda atau work lwork info)
-           (setf lwork (round (realpart (aref work 0))))
-           (setf work (make-array (max 1 lwork) :element-type ',type))
-           ;; run it again with optimal workspace size
-           (,rq-q-function m n k a lda atau work lwork info)
+           (with-blapack
+             ;; run it once as a workspace query
+             (,rq-q-function m n k a lda atau work lwork info)
+             (setf lwork (round (realpart (aref work 0))))
+             (setf work (make-array (max 1 lwork) :element-type ',type))
+             ;; run it again with optimal workspace size
+             (,rq-q-function m n k a lda atau work lwork info))
            (from-array a (list m n) :input-layout :column-major))))
 
      (defmethod lapack-lq-q ((m ,class) tau)
@@ -668,10 +694,11 @@
              (info 0))
          (let ((lda m)
                (work (make-array (max 1 lwork) :element-type ',type)))
-           ;; run it once as a workspace query
-           (,lq-q-function m n k a lda atau work lwork info)
-           (setf lwork (round (realpart (aref work 0))))
-           (setf work (make-array (max 1 lwork) :element-type ',type))
-           ;; run it again with optimal workspace size
-           (,lq-q-function m n k a lda atau work lwork info)
+           (with-blapack
+             ;; run it once as a workspace query
+             (,lq-q-function m n k a lda atau work lwork info)
+             (setf lwork (round (realpart (aref work 0))))
+             (setf work (make-array (max 1 lwork) :element-type ',type))
+             ;; run it again with optimal workspace size
+             (,lq-q-function m n k a lda atau work lwork info))
            (from-array a (list m n) :input-layout :column-major))))))

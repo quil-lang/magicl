@@ -611,6 +611,31 @@ NOTE: If MATRIX is not square, this will compute the reduced LQ factorization.")
 (define-backend-function expm (matrix)
   "Computes the exponential of a square matrix M.")
 
+;; NOTE: as with LOGM/EXPIH below, this assumes MATRIX is
+;; diagonalizable; cf. the discussion in "Nineteen Dubious Ways to
+;; Compute the Exponential of a Matrix" by Moler & van Loan. The
+;; :EXPOKIT backend's scaling-and-squaring Pade approximation is the
+;; numerically robust choice when it's loaded, but Expokit itself only
+;; has DOUBLE-FLOAT/(COMPLEX DOUBLE-FLOAT) routines -- it has no
+;; single-precision routines to bind, so SINGLE-FLOAT/(COMPLEX
+;; SINGLE-FLOAT) can never be served by :EXPOKIT (magicl#135). This
+;; :LISP fallback works for any float type MAGICL:EIG supports, so it
+;; covers those two types, and also makes EXPM usable at all when
+;; :MAGICL/EXT-EXPOKIT isn't loaded.
+(define-backend-implementation expm :lisp
+  (lambda (matrix)
+    (multiple-value-bind (vals vects) (magicl:eig matrix)
+      ;; EIG's general (non-Hermitian) solver always returns VECTS with
+      ;; a complex element type, even when MATRIX and its eigenvalues
+      ;; are real, so the diagonal built from VALS must be coerced to
+      ;; VECTS's type or the @ below has no applicable MULT.
+      (let ((new-exp-diag
+              (let ((exp-vals (mapcar #'exp vals)))
+                (magicl:from-diag exp-vals :type (element-type vects)))))
+        (magicl:@ vects
+                  new-exp-diag
+                  (magicl:inv vects))))))
+
 (define-backend-function expih (H)
   "Compute the exponential exp(iH) of a hermitian matrix H.
 
@@ -633,9 +658,11 @@ NOTE: If H is not Hermitian, the behavior is undefined.")
 (define-backend-implementation logm :lisp
   (lambda (matrix)
     (multiple-value-bind (vals vects) (magicl:eig matrix)
+      ;; See the analogous note in EXPM's :LISP implementation above:
+      ;; VECTS is always complex-typed, even for a real MATRIX.
       (let ((new-log-diag
               (let ((log-vals (mapcar #'log vals)))
-                (magicl:from-diag log-vals))))
+                (magicl:from-diag log-vals :type (element-type vects)))))
         (magicl:@ vects
                   new-log-diag
                   (magicl:inv vects))))))
