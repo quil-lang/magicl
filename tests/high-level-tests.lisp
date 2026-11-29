@@ -51,6 +51,23 @@
                      (eps .00001f0))
                 (is (< (abs diff) eps))))))
 
+(deftest test-expm ()
+  "Check that EXPM works on every float type MAGICL supports, including
+SINGLE-FLOAT and (COMPLEX SINGLE-FLOAT) (magicl#135). Before this, EXPM
+had no implementation at all for those two types: the only backend
+that ever implemented EXPM was the optional :EXPOKIT extension, and
+Expokit itself has no single-precision Fortran routines to bind."
+  (dolist (type +magicl-float-types+)
+    (let* ((diag-vals (mapcar (lambda (x) (coerce x type)) '(1 2 3)))
+           (m (magicl:from-diag diag-vals :type type))
+           (result (magicl:expm m))
+           (eps (* 256 (if (subtypep type '(or single-float (complex single-float)))
+                            single-float-epsilon
+                            double-float-epsilon))))
+      (dotimes (i 3)
+        (is (< (abs (- (magicl:tref result i i) (exp (coerce (1+ i) type))))
+               eps))))))
+
 (deftest test-kron ()
   "Test a few properties of the kronecker product."
   (let* ((matrix-dim 2)
