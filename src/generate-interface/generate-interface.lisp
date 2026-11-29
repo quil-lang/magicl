@@ -154,15 +154,23 @@ It may be bound to (CONSTANTLY T) to include everything.")
 (defun cffi-type-to-fortran-type (cffi-type)
   (cadr (assoc cffi-type *ctype-to-fortrantype*)))
 
+(defun continuation-character-p (char)
+  "Per the Fortran fixed-form standard, column 6 marks a line as a
+continuation of the previous one when it holds any character other than
+blank or zero. Different LAPACK/BLAS sources and versions use different
+characters here in practice (seen: $, ., +, *), so we accept any of them
+rather than enumerating specific ones."
+  (and (char/= char #\Space)
+       (char/= char #\0)))
+
 (defun extract-continued-line ()
-  "Fortran can't have long lines, and so will use a $ or . in column 7 to
-indicate a continued line.  We'll pop off these $'s and .'s and put them
-together into one line, and return that extended line and the remainder."
+  "Fortran can't have long lines, and so will use a non-blank, non-zero
+character in column 6 to indicate a continued line.  We'll pop off these
+continuation markers and put the lines together into one line, and return
+that extended line, tokenized."
   (let ((line (pop *lines*)))
     (loop while (and (>= (length (first *lines*)) 6)
-                     (or
-                      (char= (char (first *lines*) 5) #\$)
-                      (char= (char (first *lines*) 5) #\.))) do
+                     (continuation-character-p (char (first *lines*) 5))) do
           (setf line (concatenate 'string line (subseq (pop *lines*) 6))))
     (tokenize line)))
 

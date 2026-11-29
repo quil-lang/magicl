@@ -10,6 +10,7 @@
                #:uiop
                #:magicl
                #:magicl-examples
+               #:magicl-gen
                #:fiasco)
   :perform (asdf:test-op (o s)
                          (uiop:symbol-call :magicl-tests
@@ -20,6 +21,7 @@
                (:file "suite")
                (:file "constants")
                (:file "util-tests")
+               (:file "generator-tests")
                (:file "allocation-tests")
                (:file "abstract-tensor-tests")
                (:file "specialization-tests")
