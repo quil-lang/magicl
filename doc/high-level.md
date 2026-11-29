@@ -50,6 +50,7 @@ This table was adapted largely from the [NumPy Equivalents Table](https://docs.s
 | `(eye '(3 3) :value 1d0)`                       | `eye(3)`           | `eye(3)`                          | Create a 3x3 identity array of double-float element type.                            |
 | `(from-diag '(1 2 3))`                          | `diag([1 2 3])`    | `diag([1.,2.,3.])`                | Create a tensor from a list, placing given elements along the diagonal |
 | `(rand '(3 4))`                                 | `rand(3,4)`        | `random.rand(3,4)`                | Create a random 3x4 array.                                                           |
+| `(linspace 0d0 10d0 5)`                         | `linspace(0,10,5)` | `linspace(0,10,5)`                | Create a 1-dimensional array of 5 elements evenly spaced between 0 and 10.           |
 
 #### Block Matrix Constructors
 
